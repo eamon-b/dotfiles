@@ -1,11 +1,11 @@
 {
   "deny_commands": [
     {
-      "pattern": "rm\\s+-[^\\s]*r[^\\s]*f.*\\s+/($|\\s)",
+      "pattern": "rm\\s+-(?:[^\\s]*r[^\\s]*f|[^\\s]*f[^\\s]*r).*\\s+/($|\\s)",
       "description": "Recursive force delete from root"
     },
     {
-      "pattern": "rm\\s+-[^\\s]*r[^\\s]*f.*\\s+~/?\\s*$",
+      "pattern": "rm\\s+-(?:[^\\s]*r[^\\s]*f|[^\\s]*f[^\\s]*r).*\\s+~/?\\s*$",
       "description": "Recursive force delete of home directory"
     },
     {
@@ -65,7 +65,7 @@
       "description": "SQL DELETE without WHERE clause"
     },
     {
-      "pattern": "sudo\\s+rm\\s+-[^\\s]*r[^\\s]*f",
+      "pattern": "sudo\\s+rm\\s+-(?:[^\\s]*r[^\\s]*f|[^\\s]*f[^\\s]*r)",
       "description": "Sudo recursive force delete"
     },
     {

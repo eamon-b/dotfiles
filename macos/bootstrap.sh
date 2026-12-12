@@ -18,15 +18,15 @@ set -o pipefail
 
 DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+# shellcheck disable=SC2034  # used by lib/bootstrap-common.sh
 NPM_GLOBALS=(vercel wrangler)
+# shellcheck disable=SC2034
 UV_TOOLS=(ruff)
 
 # --------------------------------------------------------------------------
 
-FAILED=()
-step() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
-warn() { printf '\033[1;33m  ! %s\033[0m\n' "$*"; FAILED+=("$*"); }
-try()  { "$@" || warn "failed: $*"; }
+# shellcheck source=../lib/bootstrap-common.sh
+. "$DOTFILES_DIR/lib/bootstrap-common.sh"
 
 if [[ "$(uname -s)" != Darwin ]]; then
     echo "This script is for macOS (use fedora/bootstrap.sh on Fedora)." >&2
@@ -47,8 +47,7 @@ fi
 
 if [[ "$(uname -m)" == arm64 ]]; then BREW_PREFIX=/opt/homebrew; else BREW_PREFIX=/usr/local; fi
 
-sudo -v || exit 1
-while true; do sudo -n true; sleep 60; kill -0 "$$" || exit; done 2>/dev/null &
+keep_sudo_alive
 
 # ------------------------------------------------------------ homebrew --
 
@@ -83,59 +82,17 @@ fi
 
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 
-step "Rust (rustup)"
-if ! command -v rustup &>/dev/null; then
-    try bash -c "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path"
-else
-    try rustup update
-fi
-
-step "Node (nvm + LTS)"
-export NVM_DIR="$HOME/.nvm"
-if [[ ! -s "$NVM_DIR/nvm.sh" ]]; then
-    try bash -c 'curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | PROFILE=/dev/null bash'
-fi
-if [[ -s "$NVM_DIR/nvm.sh" ]]; then
-    # shellcheck disable=SC1091
-    . "$NVM_DIR/nvm.sh"
-    try nvm install --lts
-    try nvm alias default 'lts/*'
-    try npm install -g "${NPM_GLOBALS[@]}"
-fi
-
-step "Python (uv)"
-if ! command -v uv &>/dev/null; then
-    try bash -c 'curl -LsSf https://astral.sh/uv/install.sh | env UV_NO_MODIFY_PATH=1 sh'
-else
-    try uv self update
-fi
-for t in "${UV_TOOLS[@]}"; do try uv tool install --upgrade "$t"; done
-
-step "Claude Code (native installer)"
-if ! command -v claude &>/dev/null; then
-    try bash -c 'curl -fsSL https://claude.ai/install.sh | bash'
-else
-    try claude update
-fi
+install_rust
+install_node
+install_uv
+install_claude_code
 
 step "Dotfiles (install.sh)"
 # install.sh needs bash 4+; run it with Homebrew's bash explicitly
 try "$BREW_BASH" "$DOTFILES_DIR/install.sh"
 
-step "VS Code extensions"
-if command -v code &>/dev/null; then
-    while IFS= read -r ext; do
-        [[ -n "$ext" ]] && try code --install-extension "$ext" --force >/dev/null
-    done < "$DOTFILES_DIR/vscode/extensions.txt"
-fi
-
-step "Claude Code plugins"
-if command -v claude &>/dev/null; then
-    try claude plugin marketplace add cloudflare/skills
-    for p in $(jq -r '.enabledPlugins | keys[]' "$DOTFILES_DIR/claude/settings.json"); do
-        try claude plugin install "$p"
-    done
-fi
+install_vscode_extensions
+install_claude_plugins
 
 step "macOS defaults"
 # Key repeat instead of the accent popup when holding a key (vim, VS Code)
@@ -167,10 +124,7 @@ mkdir -p "$HOME/projects"
 # ------------------------------------------------------------------ done --
 
 step "Done"
-if ((${#FAILED[@]})); then
-    printf '\033[1;31mThese steps failed (re-run the script once fixed):\033[0m\n'
-    printf '  - %s\n' "${FAILED[@]}"
-fi
+print_failures
 
 cat <<'EOF'
 

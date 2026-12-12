@@ -16,7 +16,7 @@ gh repo clone eamon-b/dotfiles ~/projects/dotfiles
 ~/projects/dotfiles/fedora/bootstrap.sh
 ```
 
-`fedora/bootstrap.sh` does the whole machine: `dnf upgrade`, RPM Fusion + codecs + HW video decode driver, VS Code / Chrome / Tailscale / Claude Desktop repos, the `DNF_PACKAGES` and `FLATPAKS` lists, fwupd firmware, rustup, nvm + Node LTS (+ `NPM_GLOBALS`), uv (+ `UV_TOOLS`), eza (prebuilt; not packaged in Fedora 43), Claude Code (native installer), then `install.sh`, VS Code extensions (`vscode/extensions.txt`), Claude plugins (from `enabledPlugins`), Cinnamon settings (`cinnamon/cinnamon.dconf`, loaded once, not by `install.sh`), kitty/variety autostart, and the dunst / syncthing / `rclone-gdrive` user services. Idempotent; it prints the remaining manual steps (secrets and logins: `~/.gitconfig.local`, `tailscale up`, `claude` login, `rclone.conf`, Syncthing pairing).
+`fedora/bootstrap.sh` does the whole machine: `dnf upgrade`, RPM Fusion + codecs + HW video decode driver, VS Code / Chrome / Tailscale / Claude Desktop repos, the `DNF_PACKAGES` and `FLATPAKS` lists, fwupd firmware, rustup, nvm + Node LTS (+ `NPM_GLOBALS`), uv (+ `UV_TOOLS`), eza (prebuilt; not packaged in Fedora 43), Claude Code (native installer), then `install.sh`, VS Code extensions (`vscode/extensions.txt`), Claude plugins (from `enabledPlugins`), Cinnamon settings (`cinnamon/cinnamon.dconf`, loaded once, not by `install.sh`), kitty/variety autostart, and the dunst / syncthing / `rclone-gdrive` user services. `--hostname NAME` sets the hostname; `--server` (always-on machines such as the mini PC) also enables `sshd`, masks the sleep/suspend/hibernate targets, and suggests `tailscale up --ssh`. Idempotent; it prints the remaining manual steps (secrets and logins: `~/.gitconfig.local`, `tailscale up`, `claude` login, `rclone.conf`, Syncthing pairing).
 
 Secrets never go in this repo (it is public): `rclone.conf`, `~/.gitconfig.local`, SSH keys.
 
@@ -46,7 +46,11 @@ Two GitHub accounts (work + personal) are split by folder: `includeIf "gitdir:"`
 ./install.sh
 ```
 
-This backs up existing files to `~/.dotfiles_backup/`, copies configurations to their target locations, sets up the hooks server virtualenv, and enables the systemd service. After installation, run `source ~/.bashrc` or restart your shell.
+This copies configurations to their target locations, sets up the hooks server virtualenv, and enables the systemd service. After installation, run `source ~/.bashrc` or restart your shell.
+
+Only files whose content differs are replaced, and each replaced file is first moved to `~/.dotfiles_backup/<timestamp>/<path relative to $HOME>` (newest 10 runs kept), so same-named files such as VS Code's and Claude's `settings.json` can't overwrite each other's backup. Directories (`claude/hooks`, `claude/skills`) are installed file by file the same way, leaving other files in the destination alone.
+
+`./install.sh --diff` changes nothing: it prints a unified diff for every file that an install would change (Claude settings are compared with keys sorted) and exits 1 if anything differs. Run it before installing on a machine where things may have been changed locally (VS Code settings UI, `/config` in Claude Code), and copy anything worth keeping into the repo first.
 
 Two things are merged rather than overwritten so machine-local plugin state survives a reinstall:
 
@@ -72,10 +76,13 @@ The sandbox variant skips systemd, the HTTP hooks server, terminator/kitty, and 
   - `settings.json` - Permissions (auto mode), model, HTTP hooks, shell hooks, plugins, `plansDirectory`
   - `format-config.json` - Formatter defaults for format-on-edit (copied to `~/.claude/`)
   - `hooks/` - Shell hooks (format-on-edit, security-check, notify, review-on-stop, compact-reminder) and `security-rules.json`
-  - `hooks/server/` - HTTP hooks server (FastAPI + SQLite)
+  - `hooks/server/` - HTTP hooks server (FastAPI + SQLite). Dependencies: edit `requirements.in`, then regenerate the pinned `requirements.txt` with `uv pip compile --universal --python-version 3.10 requirements.in -o requirements.txt`
   - `skills/` - Custom slash commands
 - **`terminator_config`** - Copied to `~/.config/terminator/config`
 - **`fedora/bootstrap.sh`** - Fresh-install setup (packages, repos, toolchains, services); runs `install.sh`
+- **`lib/bootstrap-common.sh`** - Steps shared by both bootstraps (`step`/`try`/`warn`, rustup, nvm, uv, Claude Code, VS Code extensions, Claude plugins). Sourced by `macos/bootstrap.sh` under bash 3.2, so no bash-4 syntax
+- **`tests/`** - pytest: `security-rules.json` cases (must block / must allow) and a hooks-server smoke test. Run with `uv run --no-project --with pytest --with httpx --with-requirements claude/hooks/server/requirements.txt pytest -q tests/`
+- **`.github/workflows/ci.yml`** - shellcheck, `bash -n`, JSON validity, pytest, `install.sh` + `setup-sandbox.sh` into an empty `HOME` in a Fedora container, and the Darwin branch of `install.sh` plus a bash-3.2 check of the Mac bootstrap on a macOS runner
 - **`macos/`** - `bootstrap.sh` + `Brewfile` (fresh Mac), `bash_profile`, `kitty.conf` overrides, launchd plist for the hooks server, `README.md` (Linux → macOS guide)
 - **`vscode/`** - `settings.json` (copied by `install.sh`) and `extensions.txt` (installed by bootstrap)
 - **`dunst/dunstrc`** - Copied to `~/.config/dunst/dunstrc`
@@ -124,6 +131,8 @@ claude-hooks start|stop|restart|status|logs|dashboard
 ```bash
 ~/.claude/hooks/server/.venv/bin/python ~/.claude/hooks/server/backfill_costs.py [--dry-run]
 ```
+
+When changing `security-rules.json`, add the command or path to `tests/test_security_rules.py` (blocked and allowed lists) and run the tests: the hook fails open, so a broken pattern otherwise just stops matching.
 
 ## Permissions
 

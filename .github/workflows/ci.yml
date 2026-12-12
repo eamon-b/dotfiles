@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Syntax check (bash -n)
+        run: |
+          for f in $(git ls-files '*.sh') .bashrc macos/bash_profile; do
+            bash -n "$f" || exit 1
+          done
+
+      - name: shellcheck
+        # SC2155 (declare and assign separately) is style; SC2088 fires on
+        # "~/..." inside echo messages, which are text, not paths
+        run: |
+          shellcheck --severity=warning --exclude=SC2155,SC2088 \
+            $(git ls-files '*.sh')
+
+      - name: JSON files parse
+        run: |
+          for f in $(git ls-files '*.json'); do
+            jq -e . "$f" >/dev/null || { echo "invalid JSON: $f"; exit 1; }
+          done
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: pytest (security rules + hooks server)
+        run: |
+          uv run --no-project --python 3.12 \
+            --with pytest --with httpx \
+            --with-requirements claude/hooks/server/requirements.txt \
+            pytest -q tests/
+
+  install-linux:
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    steps:
+      - name: Tools install.sh needs
+        run: dnf install -y --setopt=install_weak_deps=False git jq python3 diffutils findutils
+      - uses: actions/checkout@v4
+
+      - name: install.sh into an empty HOME, twice
+        run: |
+          export HOME="$(mktemp -d)"
+          ./install.sh
+          ./install.sh | tee second-run.log
+          grep -q 'All files already match the repo' second-run.log
+          ./install.sh --diff
+          test -f "$HOME/.claude/settings.json"
+          test -x "$HOME/.claude/hooks/security-check.py"
+
+      - name: setup-sandbox.sh into an empty HOME
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          export HOME="$(mktemp -d)" DOTFILES_DIR="$GITHUB_WORKSPACE"
+          bash setup-sandbox.sh
+          jq -e '.hooks.PreToolUse' "$HOME/.claude/settings.json" >/dev/null
+          # the sandbox copy must not point at the local hooks server
+          ! grep -q 'localhost:6271' "$HOME/.claude/settings.json"
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bootstrap scripts parse under the stock /bin/bash 3.2
+        run: |
+          /bin/bash --version | head -1
+          /bin/bash -n macos/bootstrap.sh
+          /bin/bash -n lib/bootstrap-common.sh
+
+      - name: No bash-4-only syntax in the bash 3.2 scripts
+        # bash -n doesn't catch these: they only fail when they run
+        run: |
+          if grep -nE 'declare -A|local -A|mapfile|readarray|\$\{[A-Za-z_]+(,,|\^\^)|&>>|\|&|coproc' \
+              macos/bootstrap.sh lib/bootstrap-common.sh; then
+            echo "bash-4 syntax in a script that must run under /bin/bash 3.2"
+            exit 1
+          fi
+
+      - name: install.sh (Darwin branch) into an empty HOME
+        run: |
+          brew install bash jq
+          export HOME="$(mktemp -d)"
+          mkdir -p "$HOME/.claude"
+          echo '{"work": true}' > "$HOME/.claude/settings.json"
+          ./install.sh
+          # the work settings must be left alone
+          jq -e '.work == true' "$HOME/.claude/settings.json"
+          test -f "$HOME/.claude/settings.dotfiles.json"
+          test -f "$HOME/Library/Application Support/Code/User/settings.json"
+          grep -q osxkeychain "$HOME/.gitconfig"
+          ./install.sh --diff

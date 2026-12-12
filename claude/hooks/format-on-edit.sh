@@ -133,6 +133,7 @@ format_python() {
     local ruff_args=(
         "format"
         "--line-length" "$line_length"
+        "--config" "indent-width=$indent_width"
     )
 
     # Try to find ruff

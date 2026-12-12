@@ -8,7 +8,11 @@
 # Idempotent: safe to re-run; already-done steps are skipped or no-ops.
 # Non-critical steps warn and carry on, and failures are listed at the end.
 #
-#   ./fedora/bootstrap.sh
+#   ./fedora/bootstrap.sh [--server] [--hostname NAME]
+#
+#   --server         for an always-on machine: enable sshd, turn off
+#                    suspend/hibernate, and use Tailscale SSH
+#   --hostname NAME  set the machine's hostname (shown in Tailscale, Syncthing)
 #
 # Edit the lists below to change what gets installed.
 
@@ -38,15 +42,27 @@ FLATPAKS=(
     com.calibre_ebook.calibre
 )
 
+# shellcheck disable=SC2034  # used by lib/bootstrap-common.sh
 NPM_GLOBALS=(vercel wrangler)
+# shellcheck disable=SC2034
 UV_TOOLS=(ruff)
 
 # --------------------------------------------------------------------------
 
-FAILED=()
-step() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
-warn() { printf '\033[1;33m  ! %s\033[0m\n' "$*"; FAILED+=("$*"); }
-try()  { "$@" || warn "failed: $*"; }
+SERVER=0
+NEW_HOSTNAME=""
+while (($#)); do
+    case "$1" in
+        --server) SERVER=1 ;;
+        --hostname) NEW_HOSTNAME="${2:?--hostname needs a name}"; shift ;;
+        -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) echo "Unknown option: $1 (try --help)" >&2; exit 2 ;;
+    esac
+    shift
+done
+
+# shellcheck source=../lib/bootstrap-common.sh
+. "$DOTFILES_DIR/lib/bootstrap-common.sh"
 
 if [[ $EUID -eq 0 ]]; then
     echo "Run as your normal user, not root (sudo is called where needed)." >&2
@@ -58,9 +74,7 @@ if ! grep -q '^ID=fedora' /etc/os-release; then
 fi
 
 FEDORA_VER=$(rpm -E %fedora)
-sudo -v || exit 1
-# keep sudo alive for the duration of the script
-while true; do sudo -n true; sleep 60; kill -0 "$$" || exit; done 2>/dev/null &
+keep_sudo_alive
 
 # ---------------------------------------------------------------- system --
 
@@ -134,6 +148,18 @@ try flatpak install -y --noninteractive flathub "${FLATPAKS[@]}"
 step "Services"
 try sudo systemctl enable --now tailscaled
 
+if [[ -n "$NEW_HOSTNAME" && "$(hostnamectl --static)" != "$NEW_HOSTNAME" ]]; then
+    step "Hostname -> $NEW_HOSTNAME"
+    try sudo hostnamectl set-hostname "$NEW_HOSTNAME"
+fi
+
+if ((SERVER)); then
+    step "Always-on machine (--server): sshd on, no suspend/hibernate"
+    try sudo systemctl enable --now sshd
+    # Masking the targets beats desktop power settings: nothing can suspend it
+    try sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
+fi
+
 step "Firmware updates (fwupd)"
 sudo fwupdmgr refresh --force &>/dev/null
 sudo fwupdmgr update -y --no-reboot-check || echo "  (no firmware updates, or some need a reboot)"
@@ -142,65 +168,24 @@ sudo fwupdmgr update -y --no-reboot-check || echo "  (no firmware updates, or so
 
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 
-step "Rust (rustup)"
-if ! command -v rustup &>/dev/null; then
-    try bash -c "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path"
-else
-    try rustup update
-fi
-
-step "Node (nvm + LTS)"
-export NVM_DIR="$HOME/.nvm"
-if [[ ! -s "$NVM_DIR/nvm.sh" ]]; then
-    # PROFILE=/dev/null: .bashrc already loads nvm, don't let the installer append to it
-    try bash -c 'curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | PROFILE=/dev/null bash'
-fi
-if [[ -s "$NVM_DIR/nvm.sh" ]]; then
-    # shellcheck disable=SC1091
-    . "$NVM_DIR/nvm.sh"
-    try nvm install --lts
-    try nvm alias default 'lts/*'
-    try npm install -g "${NPM_GLOBALS[@]}"
-fi
-
-step "Python (uv)"
-if ! command -v uv &>/dev/null; then
-    try bash -c 'curl -LsSf https://astral.sh/uv/install.sh | env UV_NO_MODIFY_PATH=1 sh'
-else
-    try uv self update
-fi
-for t in "${UV_TOOLS[@]}"; do try uv tool install --upgrade "$t"; done
+install_rust
+install_node
+install_uv
 
 step "eza (not packaged for Fedora 43; prebuilt binary to ~/.local/bin)"
 if ! command -v eza &>/dev/null; then
     mkdir -p "$HOME/.local/bin"
-    try bash -c 'curl -fsSL https://github.com/eza-community/eza/releases/latest/download/eza_x86_64-unknown-linux-gnu.tar.gz | tar -xz -C "$HOME/.local/bin"'
+    EZA_URL="https://github.com/eza-community/eza/releases/latest/download/eza_$(uname -m)-unknown-linux-gnu.tar.gz"
+    try bash -c "curl -fsSL '$EZA_URL' | tar -xz -C '$HOME/.local/bin'"
 fi
 
-step "Claude Code (native installer)"
-if ! command -v claude &>/dev/null; then
-    try bash -c 'curl -fsSL https://claude.ai/install.sh | bash'
-else
-    try claude update
-fi
+install_claude_code
 
 step "Dotfiles (install.sh)"
 try "$DOTFILES_DIR/install.sh"
 
-step "VS Code extensions"
-if command -v code &>/dev/null; then
-    while IFS= read -r ext; do
-        [[ -n "$ext" ]] && try code --install-extension "$ext" --force >/dev/null
-    done < "$DOTFILES_DIR/vscode/extensions.txt"
-fi
-
-step "Claude Code plugins"
-if command -v claude &>/dev/null; then
-    try claude plugin marketplace add cloudflare/skills
-    for p in $(jq -r '.enabledPlugins | keys[]' "$DOTFILES_DIR/claude/settings.json"); do
-        try claude plugin install "$p"
-    done
-fi
+install_vscode_extensions
+install_claude_plugins
 
 step "Desktop (Cinnamon settings, autostart, defaults)"
 if [[ "${XDG_CURRENT_DESKTOP:-}" == *Cinnamon* ]]; then
@@ -227,17 +212,14 @@ fi
 # ------------------------------------------------------------------ done --
 
 step "Done"
-if ((${#FAILED[@]})); then
-    printf '\033[1;31mThese steps failed (re-run the script once fixed):\033[0m\n'
-    printf '  - %s\n' "${FAILED[@]}"
-fi
+print_failures
 
 cat <<EOF
 
 Remaining manual steps:
   1. Reboot (kernel/firmware/codec updates).
   2. git identity:     edit ~/.gitconfig.local  ([user] name/email)
-  3. Tailscale:        sudo tailscale up --operator=\$USER
+  3. Tailscale:        sudo tailscale up --operator=\$USER$( ((SERVER)) && echo ' --ssh')
   4. Claude Code:      run 'claude' and log in (then re-run this script once
                        to install plugins if that step failed above)
 EOF
