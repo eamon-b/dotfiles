@@ -571,6 +571,25 @@ claude-hooks() {
     esac
 }
 
+# ==============================================================================
+# Remote dev box (the mini PC, over Tailscale SSH)
+# ==============================================================================
+# Set DEVBOX in ~/.bashrc.local to use another host.
+
+# Attach to (or create) a tmux session on the dev box: `devbox`, `devbox work`
+devbox() {
+    ssh -t "${DEVBOX:-minipc}" "tmux new -A -s '${1:-main}'"
+}
+
+# Open the dev box's hooks dashboard here. Forwards local port 16271 (6271 is
+# this machine's own hooks server) until you press Ctrl-C.
+devbox-dash() {
+    local url="http://localhost:16271/dashboard"
+    echo "Forwarding $url -> ${DEVBOX:-minipc}:6271 (Ctrl-C to stop)"
+    ( sleep 2; open_url "$url" ) &
+    ssh -N -L 16271:localhost:6271 "${DEVBOX:-minipc}"
+}
+
 # Enable command-in-title feature (must be at end of bashrc to avoid
 # firing during initialization, which causes stray characters in prompt)
 trap 'show_command_in_title' DEBUG

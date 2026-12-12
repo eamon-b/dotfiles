@@ -51,6 +51,7 @@ declare -A FILES=(
     [".gitignore_global"]="$HOME/.gitignore_global"
     [".inputrc"]="$HOME/.inputrc"
     [".vimrc"]="$HOME/.vimrc"
+    [".tmux.conf"]="$HOME/.tmux.conf"
     ["kitty.conf"]="$HOME/.config/kitty/kitty.conf"
     ["claude/format-config.json"]="$HOME/.claude/format-config.json"
 )
