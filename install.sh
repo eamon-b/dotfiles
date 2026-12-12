@@ -54,6 +54,12 @@ declare -A DIRS=(
 # never un-registers them.
 CLAUDE_SETTINGS_SRC="claude/settings.json"
 CLAUDE_SETTINGS_DEST="$HOME/.claude/settings.json"
+# On the work Mac, ~/.claude/settings.json belongs to the work setup and must
+# not be replaced. The repo settings go next to it instead; layer them on with
+# `claude --settings ~/.claude/settings.dotfiles.json` when wanted.
+if [[ "$OS" == Darwin ]]; then
+    CLAUDE_SETTINGS_DEST="$HOME/.claude/settings.dotfiles.json"
+fi
 
 # ~/.claude/skills is shared with skills installed from marketplaces and
 # `npx skills`, so the repo only ever touches the skill directories it

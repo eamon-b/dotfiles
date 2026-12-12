@@ -23,6 +23,7 @@ After that, `./install.sh` works the same as on Linux. It detects macOS and:
 |---|---|
 | `~/.config/Code/User/settings.json` | `~/Library/Application Support/Code/User/settings.json` |
 | systemd `claude-hooks.service` | launchd agent `~/Library/LaunchAgents/com.dotfiles.claude-hooks.plist`, logs in `~/Library/Logs/claude-hooks.log` |
+| `~/.claude/settings.json` (merged) | `~/.claude/settings.dotfiles.json`; `settings.json` is left to work (see §12) |
 | `credential.helper = libsecret` | `osxkeychain` |
 | `kitty.conf` | same, plus [`macos/kitty.conf`](kitty.conf) appended (font, Option-as-Alt, socket path) |
 | terminator, dunst | skipped (macOS has its own notification centre) |
@@ -217,6 +218,14 @@ For brew-installed daemons (postgres, redis) there's the much nicer
   `SSL_CERT_FILE` / `NODE_EXTRA_CA_CERTS` / `REQUESTS_CA_BUNDLE` at it in
   `~/.bashrc.local`.
 - **Git identity / GitHub accounts**: see section 13.
+- **Claude Code settings**: work needs `~/.claude/settings.json` to be the
+  work settings, so on macOS `install.sh` never writes it. The repo's
+  `claude/settings.json` (permissions, hooks, model) is installed as
+  `~/.claude/settings.dotfiles.json` instead. Hooks, skills and
+  `format-config.json` still go into `~/.claude/`, but the hooks only run
+  when settings point at them. To add your settings on top of the work ones
+  for a session: `claude --settings ~/.claude/settings.dotfiles.json` (put an
+  alias in `~/.bashrc.local` if you use it often).
 - **Claude Code**: the company may ship managed settings
   (`/Library/Application Support/ClaudeCode/managed-settings.json`) that
   override your `~/.claude/settings.json`: permissions, allowed models,
