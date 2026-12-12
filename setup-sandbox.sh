@@ -117,9 +117,10 @@ log "Installed Claude hooks -> ~/.claude/hooks/"
     git config --global core.excludesfile "$HOME/.gitignore_global"
 
 # Keep the existing GitHub-integrated user identity in the cloud env if already set;
-# otherwise apply a sensible default for personal projects.
+# otherwise use the GitHub noreply address (keeps the real email out of this
+# public repo; commits are still linked to the eamon-b account).
 if [[ -z "$(git config --global user.email 2>/dev/null)" ]]; then
-    git config --global user.email "${GIT_USER_EMAIL:-barretteamon@gmail.com}"
+    git config --global user.email "${GIT_USER_EMAIL:-18154262+eamon-b@users.noreply.github.com}"
 fi
 if [[ -z "$(git config --global user.name 2>/dev/null)" ]]; then
     git config --global user.name "${GIT_USER_NAME:-eamon-b}"
