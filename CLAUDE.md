@@ -63,7 +63,7 @@ The mini PC (`minipc`, Fedora, `fedora/bootstrap.sh --server`) is where Claude C
 
 - Sessions live in tmux (`.tmux.conf`): the `.bashrc` function `devbox [session]` runs `ssh -t minipc tmux new -A -s <session>` (host overridable with `DEVBOX` in `~/.bashrc.local`). `devbox-dash` forwards the box's hooks dashboard to `http://localhost:16271/dashboard` (16271 because the laptop runs its own server on 6271).
 - `notify.sh` sends its kitty OSC 99 notification down the SSH connection when `SSH_CONNECTION` is set (and plays no sound on the box), wrapped for tmux passthrough when `TMUX` is set; `.tmux.conf` has `allow-passthrough on`.
-- Household members use the box from the Claude app only: `minipc/add-household-user.sh NAME` creates the account (private home, not in wheel, linger), installs Claude Code for them, walks through the one-time login / folder trust / "Enable Remote Control" with them, and enables the `minipc/claude-rc.service` user unit (`claude remote-control --spawn same-dir` in `~/projects`, `Restart=always` because server mode exits after ~10 min offline). They need their own Pro/Max plan, and no tailnet access unless they want SSH or dev-server previews. Don't run `install.sh` for them (second hooks server on port 6271).
+- Household members use the box from the Claude desktop app's SSH environments (host `NAME@minipc`, no key: Tailscale SSH needs none; the app installs its own Claude Code under `~/.claude/remote/`). `minipc/add-household-user.sh NAME` creates the account (private home, not in wheel, password required, `~/projects`). Each person also needs their GitHub login on the tailnet and an `accept` rule in the Tailscale policy's `ssh` section mapping them to their own Linux user on `tag:devbox`, plus their own Pro/Max plan. Don't run `install.sh` for them (second hooks server on port 6271).
 - The GNOME keyring is locked over SSH, so on the box gh uses `--insecure-storage` and GitHub HTTPS URLs are rewritten to SSH via `url.insteadOf` in `~/.gitconfig.local` (bootstrap prints both as manual steps).
 
 ### Claude Code cloud sandbox (mobile-app workflow)
@@ -93,7 +93,7 @@ The sandbox variant skips systemd, the HTTP hooks server, terminator/kitty, and 
 - **`lib/bootstrap-common.sh`** - Steps shared by both bootstraps (`step`/`try`/`warn`, rustup, nvm, uv, Claude Code, VS Code extensions, Claude plugins). Sourced by `macos/bootstrap.sh` under bash 3.2, so no bash-4 syntax
 - **`tests/`** - pytest: `security-rules.json` cases (must block / must allow) and a hooks-server smoke test. Run with `uv run --no-project --with pytest --with httpx --with-requirements claude/hooks/server/requirements.txt pytest -q tests/`
 - **`.github/workflows/ci.yml`** - shellcheck, `bash -n`, JSON validity, pytest, `install.sh` + `setup-sandbox.sh` into an empty `HOME` in a Fedora container, and the Darwin branch of `install.sh` plus a bash-3.2 check of the Mac bootstrap on a macOS runner
-- **`minipc/`** - `add-household-user.sh` + `claude-rc.service` (Remote Control accounts for household members on the dev box)
+- **`minipc/`** - `add-household-user.sh` (accounts for household members on the dev box)
 - **`macos/`** - `bootstrap.sh` + `Brewfile` (fresh Mac), `bash_profile`, `kitty.conf` overrides, launchd plist for the hooks server, `README.md` (Linux → macOS guide)
 - **`vscode/`** - `settings.json` (copied by `install.sh`) and `extensions.txt` (installed by bootstrap)
 - **`dunst/dunstrc`** - Copied to `~/.config/dunst/dunstrc`
