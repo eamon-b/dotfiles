@@ -34,9 +34,9 @@ play_sound() {
     ((IS_REMOTE)) && return 0   # would play on the remote machine's speakers
     [ -n "$sound" ] && [ -f "$sound" ] || return 0
     if command -v paplay &>/dev/null; then
-        paplay "$sound" &
+        paplay "$sound" 2>/dev/null &
     elif command -v afplay &>/dev/null; then
-        afplay "$sound" &
+        afplay "$sound" 2>/dev/null &
     fi
 }
 
@@ -132,3 +132,9 @@ case "$TYPE" in
         send_notification "normal" "Claude Code" "$BODY" ""
         ;;
 esac
+
+# Notifications are best effort: one that can't be shown is not a hook error.
+# (Claude Code's background sessions are started by its daemon without the
+# SSH/tmux/kitty variables, so on a headless box they fall through to
+# paplay/notify-send, which fail there; that must not surface as an error.)
+exit 0
