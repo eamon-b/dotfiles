@@ -10,8 +10,8 @@
 #
 #   ./fedora/bootstrap.sh [--server] [--hostname NAME]
 #
-#   --server         for an always-on machine: enable sshd, turn off
-#                    suspend/hibernate, and use Tailscale SSH
+#   --server         for an always-on machine: Tailscale SSH (not OpenSSH),
+#                    no suspend/hibernate
 #   --hostname NAME  set the machine's hostname (shown in Tailscale, Syncthing)
 #
 # Edit the lists below to change what gets installed.
@@ -154,8 +154,14 @@ if [[ -n "$NEW_HOSTNAME" && "$(hostnamectl --static)" != "$NEW_HOSTNAME" ]]; the
 fi
 
 if ((SERVER)); then
-    step "Always-on machine (--server): sshd on, no suspend/hibernate"
-    try sudo systemctl enable --now sshd
+    step "Always-on machine (--server): Tailscale SSH, no suspend/hibernate"
+    # Tailscale SSH instead of OpenSSH: reachable only over the tailnet, keys
+    # and access come from the tailnet policy, and nothing listens on port 22.
+    # Before the first login 'tailscale up --ssh' (in the steps at the end)
+    # turns it on instead.
+    if tailscale status --json 2>/dev/null | jq -e '.BackendState == "Running"' >/dev/null; then
+        try sudo tailscale set --ssh
+    fi
     # Masking the targets beats desktop power settings: nothing can suspend it
     try sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
 fi
