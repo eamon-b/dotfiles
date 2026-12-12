@@ -577,8 +577,10 @@ claude-hooks() {
 # Set DEVBOX in ~/.bashrc.local to use another host.
 
 # Attach to (or create) a tmux session on the dev box: `devbox`, `devbox work`
+# -u: a command run over (Tailscale) SSH gets no LANG, so tmux would treat the
+# client as non-UTF-8 and draw Claude Code's box/spinner characters as "_"
 devbox() {
-    ssh -t "${DEVBOX:-minipc}" "tmux new -A -s '${1:-main}'"
+    ssh -t "${DEVBOX:-minipc}" "exec tmux -u new -A -s '${1:-main}'"
 }
 
 # Open the dev box's hooks dashboard here. Forwards local port 16271 (6271 is
