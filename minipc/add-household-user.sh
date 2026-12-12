@@ -98,7 +98,14 @@ fi
 as_user 'mkdir -p "$HOME/projects"'
 
 step "4. claude-rc user service"
-sudo install -D -o "$NAME" -g "$NAME" -m 644 "$UNIT_SRC" \
+# The folders must belong to them, or their systemd can't create the
+# default.target.wants link on enable (and other apps can't write ~/.config).
+# Earlier versions used `install -D`, which made them root's: fix that too.
+for d in .config .config/systemd .config/systemd/user; do
+    if sudo test -d "$HOME_DIR/$d"; then sudo chown "$NAME:$NAME" "$HOME_DIR/$d"; fi
+done
+as_user 'mkdir -p "$HOME/.config/systemd/user"'
+sudo install -o "$NAME" -g "$NAME" -m 644 "$UNIT_SRC" \
     "$HOME_DIR/.config/systemd/user/claude-rc.service"
 sudo systemctl --user -M "$NAME@" daemon-reload
 echo "Installed ~$NAME/.config/systemd/user/claude-rc.service"
