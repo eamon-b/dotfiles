@@ -5,6 +5,12 @@
 #
 # Uses kitty's OSC 99 for notifications with native click-to-focus.
 # Falls back to notify-send when not running inside kitty.
+#
+# Over SSH (e.g. Claude running on the mini PC, driven from a laptop) the
+# notification is sent as OSC 99 down the SSH connection so it pops up on the
+# laptop's kitty (other terminals ignore it), and no sound plays on the remote
+# machine. Inside tmux the sequence is wrapped for tmux passthrough
+# (needs `allow-passthrough on`, set in .tmux.conf).
 
 TYPE="${1:-notification}"
 MESSAGE="${2:-Claude Code notification}"
@@ -20,8 +26,12 @@ fi
 IS_MAC=0
 [[ "$(uname -s)" == Darwin ]] && IS_MAC=1
 
+IS_REMOTE=0
+[ -n "$SSH_CONNECTION" ] && IS_REMOTE=1
+
 play_sound() {
     local sound="$1"
+    ((IS_REMOTE)) && return 0   # would play on the remote machine's speakers
     [ -n "$sound" ] && [ -f "$sound" ] || return 0
     if command -v paplay &>/dev/null; then
         paplay "$sound" &
@@ -56,13 +66,21 @@ send_kitty_notification() {
     local u=1
     [ "$urgency" = "critical" ] && u=2
 
-    # Write OSC 99 to the terminal that launched claude, not to this hook's stdout
-    if [ -n "$CLAUDE_TTY" ]; then
-        printf '\x1b]99;i=claude-code:u=%s:d=0;%s\x1b\\' "$u" "$title" > "$CLAUDE_TTY"
-        printf '\x1b]99;i=claude-code:d=1:p=body;%s\x1b\\' "$body" > "$CLAUDE_TTY"
+    local seq
+    seq=$(printf '\x1b]99;i=claude-code:u=%s:d=0;%s\x1b\\' "$u" "$title")
+    seq+=$(printf '\x1b]99;i=claude-code:d=1:p=body;%s\x1b\\' "$body")
+
+    # tmux only passes escape sequences through to the outer terminal when
+    # wrapped in DCS tmux; ... ST with every ESC doubled
+    if [ -n "$TMUX" ]; then
+        seq=$(printf '\x1bPtmux;%s\x1b\\' "${seq//$'\x1b'/$'\x1b\x1b'}")
+    fi
+
+    # Write to the terminal that launched claude, not to this hook's stdout
+    if [ -n "$CLAUDE_TTY" ] && [ -w "$CLAUDE_TTY" ]; then
+        printf '%s' "$seq" > "$CLAUDE_TTY"
     else
-        printf '\x1b]99;i=claude-code:u=%s:d=0;%s\x1b\\' "$u" "$title"
-        printf '\x1b]99;i=claude-code:d=1:p=body;%s\x1b\\' "$body"
+        printf '%s' "$seq"
     fi
 }
 
@@ -93,7 +111,7 @@ send_notification() {
 
     play_sound "$sound"
 
-    if [ -n "$KITTY_PID" ]; then
+    if [ -n "$KITTY_PID" ] || ((IS_REMOTE)); then
         send_kitty_notification "$urgency" "$title" "$body"
     else
         send_fallback_notification "$urgency" "$title" "$body"

@@ -10,8 +10,10 @@
 #
 #   ./fedora/bootstrap.sh [--server] [--hostname NAME]
 #
-#   --server         for an always-on machine: Tailscale SSH (not OpenSSH),
-#                    no suspend/hibernate
+#   --server         for an always-on remote dev box: Tailscale SSH (not
+#                    OpenSSH), no suspend/hibernate, user services without a
+#                    desktop login, tailnet trusted by the firewall, automatic
+#                    security updates (dnf + tailscale)
 #   --hostname NAME  set the machine's hostname (shown in Tailscale, Syncthing)
 #
 # Edit the lists below to change what gets installed.
@@ -55,7 +57,7 @@ while (($#)); do
     case "$1" in
         --server) SERVER=1 ;;
         --hostname) NEW_HOSTNAME="${2:?--hostname needs a name}"; shift ;;
-        -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Unknown option: $1 (try --help)" >&2; exit 2 ;;
     esac
     shift
@@ -154,16 +156,38 @@ if [[ -n "$NEW_HOSTNAME" && "$(hostnamectl --static)" != "$NEW_HOSTNAME" ]]; the
 fi
 
 if ((SERVER)); then
-    step "Always-on machine (--server): Tailscale SSH, no suspend/hibernate"
+    step "Always-on dev box (--server)"
     # Tailscale SSH instead of OpenSSH: reachable only over the tailnet, keys
     # and access come from the tailnet policy, and nothing listens on port 22.
     # Before the first login 'tailscale up --ssh' (in the steps at the end)
     # turns it on instead.
     if tailscale status --json 2>/dev/null | jq -e '.BackendState == "Running"' >/dev/null; then
-        try sudo tailscale set --ssh
+        try sudo tailscale set --ssh --auto-update
     fi
     # Masking the targets beats desktop power settings: nothing can suspend it
     try sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
+    # User services (hooks server, syncthing, Drive mount) start at boot and
+    # keep running with nobody logged in to the desktop
+    try sudo loginctl enable-linger "$USER"
+    # Dev servers here reachable from the tailnet (http://minipc:3000); the
+    # tailnet is already authenticated, so trust the interface entirely
+    if command -v firewall-cmd &>/dev/null && sudo firewall-cmd --state &>/dev/null; then
+        if ! sudo firewall-cmd --permanent --zone=trusted --query-interface=tailscale0 &>/dev/null; then
+            try sudo firewall-cmd --permanent --zone=trusted --add-interface=tailscale0
+            try sudo firewall-cmd --reload
+        fi
+    fi
+    # Security updates applied automatically; never reboots by itself
+    try sudo dnf install -y dnf-automatic
+    sudo tee /etc/dnf/automatic.conf >/dev/null <<'CONF'
+# Written by dotfiles fedora/bootstrap.sh --server
+[commands]
+upgrade_type = security
+download_updates = yes
+apply_updates = yes
+reboot = never
+CONF
+    try sudo systemctl enable --now dnf5-automatic.timer
 fi
 
 step "Firmware updates (fwupd)"
@@ -228,7 +252,7 @@ cat <<EOF
 Remaining manual steps:
   1. Reboot (kernel/firmware/codec updates).
   2. git identity:     edit ~/.gitconfig.local  ([user] name/email)
-  3. Tailscale:        sudo tailscale up --operator=\$USER$( ((SERVER)) && echo ' --ssh')
+  3. Tailscale:        sudo tailscale up --operator=\$USER$( ((SERVER)) && echo ' --ssh && sudo tailscale set --auto-update')
   4. Claude Code:      run 'claude' and log in (then re-run this script once
                        to install plugins if that step failed above)
 EOF
@@ -248,3 +272,12 @@ cat <<'EOF'
                        (GitHub, for Copilot/Settings if wanted), Signal, gh
                        is already done if you used it to clone
 EOF
+if ((SERVER)); then
+cat <<'EOF'
+  8. Headless git/gh:  the GNOME keyring stays locked over SSH, so:
+                       gh auth login --insecure-storage
+                       git config --file ~/.gitconfig.local \
+                           url."git@github.com:".insteadOf https://github.com/
+                       (check the SSH key first: ssh -T git@github.com)
+EOF
+fi

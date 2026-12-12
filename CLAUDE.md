@@ -57,6 +57,14 @@ Two things are merged rather than overwritten so machine-local plugin state surv
 - `~/.claude/settings.json` — the repo file is authoritative, but `enabledPlugins` and `extraKnownMarketplaces` are unioned with whatever is already registered locally (plugins installed via `/plugin` or `claude plugin install`).
 - `~/.claude/skills/` — the repo's skills are copied in; skills from marketplaces or `npx skills` are left alone. A manifest (`~/.claude/skills/.dotfiles-managed`) records which directories the repo installed, and only those are removed when a skill is deleted from the repo.
 
+### Remote dev box (the mini PC)
+
+The mini PC (`minipc`, Fedora, `fedora/bootstrap.sh --server`) is where Claude Code does most of the work, driven from the laptops over Tailscale SSH or from the Claude app via `/remote-control`. `--server` sets up the machine side: Tailscale SSH (OpenSSH stays off), suspend/hibernate masked, `loginctl enable-linger` (user services such as the hooks server run with nobody logged in), `tailscale0` in the firewalld `trusted` zone (dev servers reachable as `http://minipc:<port>` if they bind `0.0.0.0`), `tailscale set --auto-update`, and `dnf5-automatic` applying security updates only, never rebooting.
+
+- Sessions live in tmux (`.tmux.conf`): the `.bashrc` function `devbox [session]` runs `ssh -t minipc tmux new -A -s <session>` (host overridable with `DEVBOX` in `~/.bashrc.local`). `devbox-dash` forwards the box's hooks dashboard to `http://localhost:16271/dashboard` (16271 because the laptop runs its own server on 6271).
+- `notify.sh` sends its kitty OSC 99 notification down the SSH connection when `SSH_CONNECTION` is set (and plays no sound on the box), wrapped for tmux passthrough when `TMUX` is set; `.tmux.conf` has `allow-passthrough on`.
+- The GNOME keyring is locked over SSH, so on the box gh uses `--insecure-storage` and GitHub HTTPS URLs are rewritten to SSH via `url.insteadOf` in `~/.gitconfig.local` (bootstrap prints both as manual steps).
+
 ### Claude Code cloud sandbox (mobile-app workflow)
 
 For the cloud environment behind `claude.ai/code` / the Claude mobile app, use `setup-sandbox.sh` instead. Paste this into the environment's **Setup script** field:
@@ -79,6 +87,7 @@ The sandbox variant skips systemd, the HTTP hooks server, terminator/kitty, and 
   - `hooks/server/` - HTTP hooks server (FastAPI + SQLite). Dependencies: edit `requirements.in`, then regenerate the pinned `requirements.txt` with `uv pip compile --universal --python-version 3.10 requirements.in -o requirements.txt`
   - `skills/` - Custom slash commands
 - **`terminator_config`** - Copied to `~/.config/terminator/config`
+- **`.tmux.conf`** - Copied to `~/.tmux.conf`; set up for long-running Claude sessions on the dev box (passthrough for notifications, extended keys, mouse, 100k scrollback)
 - **`fedora/bootstrap.sh`** - Fresh-install setup (packages, repos, toolchains, services); runs `install.sh`
 - **`lib/bootstrap-common.sh`** - Steps shared by both bootstraps (`step`/`try`/`warn`, rustup, nvm, uv, Claude Code, VS Code extensions, Claude plugins). Sourced by `macos/bootstrap.sh` under bash 3.2, so no bash-4 syntax
 - **`tests/`** - pytest: `security-rules.json` cases (must block / must allow) and a hooks-server smoke test. Run with `uv run --no-project --with pytest --with httpx --with-requirements claude/hooks/server/requirements.txt pytest -q tests/`
@@ -101,7 +110,7 @@ The sandbox variant skips systemd, the HTTP hooks server, terminator/kitty, and 
 
 - **format-on-edit.sh** - Auto-formats Python (ruff), JS/TS/JSON (prettier), and Rust (rustfmt) after Edit/Write operations. Reads the path from `tool_input.file_path` in the hook payload and config from `~/.claude/format-config.json` (shipped from `claude/format-config.json`; if it is missing, built-in defaults apply rather than skipping). A project's own prettier config (`.prettierrc*`, `prettier` in package.json, …) wins over those defaults (`--config-precedence prefer-file`), and prettier runs from the file's git root so the repo's `.prettierignore` applies. Logs to `~/.claude/debug/format-hook.log`.
 - **security-check.py** - PreToolUse command hook (Bash/Read/Write/Edit) that blocks calls matching `hooks/security-rules.json` with exit 2. It exists because HTTP hook connection failures are non-blocking: with only the server enforcing the rules, they silently vanished whenever it was down, and never applied in the sandbox. Fails open on a bad payload or rules file.
-- **notify.sh** - Desktop notifications on permission prompts, auto-mode denials (`PermissionDenied`), and task completion (Kitty OSC 99 with click-to-focus, `notify-send` fallback).
+- **notify.sh** - Desktop notifications on permission prompts, auto-mode denials (`PermissionDenied`), and task completion (Kitty OSC 99 with click-to-focus, `notify-send` fallback). Over SSH it always sends OSC 99 so the notification shows on the laptop's kitty, wrapped for tmux passthrough inside tmux.
 - **review-on-stop.sh** - When `CLAUDE_REVIEW_ON_STOP=1`, blocks the first Stop of a turn that leaves uncommitted changes and asks Claude to run the bundled `/code-review` on them. Honors `stop_hook_active` so it never blocks twice. Runs synchronously (a blocking decision can't come from an async hook).
 - **compact-reminder.sh** - Re-injects critical context after context window compression. Wired as a `SessionStart` hook with matcher `compact`, because only SessionStart / UserPromptSubmit stdout reaches the model (PostCompact stdout only goes to the debug log). Reads project-specific reminders from `.claude/post-compact-reminders.md` if present.
 
@@ -176,3 +185,4 @@ The `.bashrc` includes:
 - Alias groups: git (`g`, `gs`, `ga`...), podman (`p`, `pps`...), python/uv (`uvr`, `uva`...), npm (`nr`, `ni`...)
 - Utility functions: `mkcd`, `extract`, `ff`, `serve`, `backup`
 - Modern CLI tool integration: fzf, bat, eza, ripgrep, zoxide (with fallbacks)
+- `devbox` / `devbox-dash` for the remote dev box (see "Remote dev box")
