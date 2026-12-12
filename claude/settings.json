@@ -284,6 +284,7 @@
   "model": "opus",
   "agentPushNotifEnabled": true,
   "plansDirectory": ".claude/plans",
+  "tui": "fullscreen",
   "extraKnownMarketplaces": {
     "cloudflare": {
       "source": {
