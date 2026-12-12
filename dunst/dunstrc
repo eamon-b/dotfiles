@@ -5,9 +5,9 @@
 
     # Geometry
     width = 350
-    height = 150
+    height = (0, 150)
     origin = top-right
-    offset = 20x50
+    offset = (20, 50)
     notification_limit = 5
 
     # Progress bar

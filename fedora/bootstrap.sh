@@ -204,8 +204,11 @@ for app in kitty variety; do
 done
 try xdg-settings set default-web-browser google-chrome.desktop
 
-step "User services (dunst, syncthing, Google Drive mount)"
-try systemctl --user enable --now dunst.service
+step "User services (syncthing, Google Drive mount)"
+# No dunst unit to enable: it is D-Bus activated (static unit) and starts on the
+# first notification when nothing else owns org.freedesktop.Notifications.
+# Cinnamon (and GNOME/KDE) own that name themselves, so dunst only runs in
+# sessions without a notification daemon of their own.
 try systemctl --user enable --now syncthing.service
 mkdir -p "$HOME/.config/systemd/user"
 cp "$DOTFILES_DIR/gdrive/rclone-gdrive.service" "$HOME/.config/systemd/user/"
