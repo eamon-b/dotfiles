@@ -49,6 +49,14 @@ if [[ "$NAME" == "$USER" ]]; then
     exit 1
 fi
 
+# Easy to run on the wrong machine (e.g. a laptop instead of inside `devbox`)
+DEVBOX_HOST="${DEVBOX:-minipc}"
+if [[ "$(hostname -s)" != "$DEVBOX_HOST" ]]; then
+    echo "This is $(hostname -s), not the dev box ($DEVBOX_HOST)." >&2
+    echo "Run it on $DEVBOX_HOST (e.g. via 'devbox'), or set DEVBOX=$(hostname -s) if this really is it." >&2
+    exit 1
+fi
+
 as_user() { sudo -iu "$NAME" bash -c "$1"; }
 
 sudo -v
