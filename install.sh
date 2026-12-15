@@ -64,6 +64,7 @@ else
     FILES["vscode/settings.json"]="$HOME/.config/Code/User/settings.json"
     FILES["terminator_config"]="$HOME/.config/terminator/config"
     FILES["dunst/dunstrc"]="$HOME/.config/dunst/dunstrc"
+    FILES["variety/NasaAPODFeedDownloader.py"]="$HOME/.config/variety/plugins/NasaAPODFeedDownloader.py"
 fi
 
 # Directories to install (source -> destination). Files are copied one by one
@@ -269,6 +270,18 @@ for src in "${!FILES[@]}"; do
         echo "Warning: $src_path not found, skipping"
     fi
 done
+
+# Variety wallpapers (Linux): NASA APOD sources and minimum size, merged into the
+# machine's variety.conf rather than replacing it (see variety/configure.sh)
+VARIETY_CONF="$HOME/.config/variety/variety.conf"
+if [[ "$OS" != Darwin ]] && { command -v variety >/dev/null || [[ -f $VARIETY_CONF ]]; }; then
+    VARIETY_BEFORE=$DIFFERENCES
+    "$DOTFILES_DIR/variety/configure.sh" "$VARIETY_CONF" "$STAGING/variety.conf"
+    install_file "$STAGING/variety.conf" "$VARIETY_CONF" "variety/configure.sh"
+    if ((!DIFF_ONLY && DIFFERENCES > VARIETY_BEFORE)) && pgrep -f 'bin/variety( |$)' >/dev/null; then
+        echo "  Variety is running: restart it (variety --quit, then variety) to use the new settings"
+    fi
+fi
 
 install_claude_settings "$DOTFILES_DIR/$CLAUDE_SETTINGS_SRC" "$CLAUDE_SETTINGS_DEST"
 

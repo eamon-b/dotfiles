@@ -97,6 +97,7 @@ The sandbox variant skips systemd, the HTTP hooks server, terminator/kitty, and 
 - **`macos/`** - `bootstrap.sh` + `Brewfile` (fresh Mac), `bash_profile`, `kitty.conf` overrides, launchd plist for the hooks server, `README.md` (Linux → macOS guide)
 - **`vscode/`** - `settings.json` (copied by `install.sh`) and `extensions.txt` (installed by bootstrap)
 - **`dunst/dunstrc`** - Copied to `~/.config/dunst/dunstrc`
+- **`variety/`** - Wallpapers (Linux only). `NasaAPODFeedDownloader.py` is the Variety image source `apodfeed`: NASA APOD from the science.nasa.gov RSS feed plus random archive days since 2019, skipping (by probing the first 256 KB) pictures below Variety's minimum size or narrower than 1.2:1 (variety's built-in `apod` source broke when APOD left apod.nasa.gov). Copied to `~/.config/variety/plugins/`. `configure.sh` builds the wanted `variety.conf` from the machine's own (apodfeed on, built-in apod and `/usr/share/backgrounds` off, `min_size` 90% of the screen, landscape only); `install.sh` installs it like any other dotfile, so `--diff` shows it
 - **`cinnamon/cinnamon.dconf`** - `dconf load /org/cinnamon/` snapshot (bootstrap only)
 - **`gdrive/rclone-gdrive.service`** - On-demand Google Drive mount (user unit, bootstrap only)
 
