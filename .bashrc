@@ -496,20 +496,18 @@ fi
 # uv's env file (only exists once uv is installed)
 [[ -f "$HOME/.local/bin/env" ]] && . "$HOME/.local/bin/env"
 
-# Android SDK (only on machines that have it)
+# Android SDK (only on machines that have it). Prepended, not appended: a
+# distro adb (Fedora's android-tools, /usr/bin/adb) must not shadow the SDK's,
+# or the two adb servers keep killing each other and devices drop out.
 if [[ -d /mnt/data/Android/Sdk ]]; then
     export ANDROID_AVD_HOME="/mnt/data/Android/avd"
     export ANDROID_HOME=/mnt/data/Android/Sdk
-    export PATH=$PATH:$ANDROID_HOME/cmdline-tools/latest/bin
-    export PATH=$PATH:$ANDROID_HOME/platform-tools
-    export PATH=$PATH:$ANDROID_HOME/emulator
+    export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
 elif [[ -d ~/Android/Sdk || -d ~/Library/Android/sdk ]]; then
     # ~/Library/Android/sdk is where Android Studio puts it on macOS
     export ANDROID_AVD_HOME="$HOME/.android/avd"
     if [[ -d ~/Android/Sdk ]]; then export ANDROID_HOME=~/Android/Sdk; else export ANDROID_HOME=~/Library/Android/sdk; fi
-    export PATH=$PATH:$ANDROID_HOME/cmdline-tools/latest/bin
-    export PATH=$PATH:$ANDROID_HOME/platform-tools
-    export PATH=$PATH:$ANDROID_HOME/emulator
+    export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
 fi
 
 # JDK 21 for Android/Gradle builds: the default `java` can be a newer, headless
