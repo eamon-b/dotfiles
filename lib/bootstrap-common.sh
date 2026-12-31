@@ -75,13 +75,14 @@ install_vscode_extensions() {
     done < "$DOTFILES_DIR/vscode/extensions.txt"
 }
 
-# Plugins listed in the repo's settings.json (enabledPlugins)
+# Plugins set to true in the repo's settings.json (enabledPlugins). The ones set
+# to false are skipped: they are off on purpose.
 install_claude_plugins() {
     step "Claude Code plugins"
     command -v claude &>/dev/null || return 0
     try claude plugin marketplace add cloudflare/skills
     local p
-    for p in $(jq -r '.enabledPlugins | keys[]' "$DOTFILES_DIR/claude/settings.json"); do
+    for p in $(jq -r '.enabledPlugins | to_entries[] | select(.value) | .key' "$DOTFILES_DIR/claude/settings.json"); do
         try claude plugin install "$p"
     done
 }
